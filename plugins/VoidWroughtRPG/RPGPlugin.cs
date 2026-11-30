@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.Mono;
 using HutongGames.PlayMaker;
 using HarmonyLib;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Utility.SaveLoad;
@@ -13,7 +15,7 @@ using World;
 
 namespace VoidWroughtRPG
 {
-    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.1.0")]
+    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.2.0")]
     public class RPGScalingPlugin : BaseUnityPlugin
     {
         internal const string XpParam = "RPG XP";
@@ -26,24 +28,36 @@ namespace VoidWroughtRPG
         internal static ConfigEntry<int> XpBaseCfg;
         internal static ConfigEntry<bool> LogAllKillsCfg;
         internal static ConfigEntry<string> BossKeywordsCfg;
+        internal static ConfigEntry<bool> IntegratedHudCfg;
 
         private static int _xp = -1;      // -1 = not loaded yet
         private static int _level = -1;
+        private static float _nextLoadAttempt;
+        private static bool _loadWarned;
         private static bool _damageLogged;
         private static float _nextDamageLogAttempt;
         private static bool _damageLogWarned;
+        private static float _lastBossXpTime = -999f;
+
         private static bool _overlayVisible;
         private static Rect _window = new Rect(30, 140, 280, 120);
         private static string _toast = "";
         private static float _toastUntil;
 
+        private GameObject _hud;
+        private TextMeshProUGUI _hudText;
+        private bool _hudActive;
+
+        private static RPGScalingPlugin _instance;
+
         private void Awake()
         {
+            _instance = this;
             Log = Logger;
             XpPerKillCfg = Config.Bind("RPG", "XpPerKill", 10,
                 "XP granted per enemy kill.");
             BossXpBonusCfg = Config.Bind("RPG", "BossXpBonus", 100,
-                "Bonus XP granted when a kill matches a boss keyword.");
+                "Bonus XP granted when a boss is slain (banner event or boss-named kill).");
             DamagePerLevelCfg = Config.Bind("RPG", "DamagePerLevel", 2,
                 "Flat damage bonus per level.");
             XpBaseCfg = Config.Bind("RPG", "XpBase", 100,
@@ -51,8 +65,10 @@ namespace VoidWroughtRPG
             LogAllKillsCfg = Config.Bind("RPG", "LogAllKills", true,
                 "Log scene/FSM/object name of every enemy kill (used to identify bosses).");
             BossKeywordsCfg = Config.Bind("RPG", "BossKeywords", "boss",
-                "Comma-separated keywords; a kill grants BossXpBonus if the scene name, " +
-                "FSM name or object name contains any of them (case-insensitive).");
+                "Comma-separated keywords matched against enemy names AND boss banner " +
+                "localization keys (case-insensitive).");
+            IntegratedHudCfg = Config.Bind("RPG", "IntegratedHud", true,
+                "Show level/XP/damage bonus using the game's own font and canvas style.");
 
             new Harmony("dev.local.voidwrought.rpgscaling").PatchAll();
             DontDestroyOnLoad(gameObject);
@@ -66,38 +82,7 @@ namespace VoidWroughtRPG
 
             TryLoadProgress();
             TryLogDamageValues();
-        }
-
-        private void TryLogDamageValues()
-        {
-            if (_damageLogged || Time.unscaledTime < _nextDamageLogAttempt)
-                return;
-            _nextDamageLogAttempt = Time.unscaledTime + 1f;
-            try
-            {
-                if (Core.SaveLoad == null || !Core.SaveLoad.SaveDataCreated
-                    || Core.Player == null || Core.Player.Player == null || !Core.Player.Inventory.Initialized)
-                    return;
-
-                var hurtboxes = UnityEngine.Object.FindObjectsOfType<PlayerBasicAttackHurtbox>();
-                if (hurtboxes.Length == 0)
-                    return;
-
-                _damageLogged = true;
-                foreach (var h in hurtboxes)
-                {
-                    Log?.LogInfo($"[Damage] {h.gameObject.name}: base={h.damageAmount} charge={h.IsChargeAttack} " +
-                        $"effective={h.Damage} (incl. +{TotalDamageBonus} RPG bonus)");
-                }
-            }
-            catch (Exception e)
-            {
-                if (!_damageLogWarned)
-                {
-                    _damageLogWarned = true;
-                    Log?.LogWarning($"Damage logging failed: {e.Message}");
-                }
-            }
+            UpdateHud();
         }
 
         private void OnGUI()
@@ -129,19 +114,19 @@ namespace VoidWroughtRPG
                 _xp = 0;
                 _level = 1;
                 SaveProgress();
+                RefreshHudText();
                 Log?.LogInfo("RPG progress reset");
             }
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
         }
+
+        // ---------------- Progress ----------------
 
         internal static bool ProgressLoaded => _level >= 1;
         internal static int Level => Math.Max(1, _level);
         internal static int Xp => Math.Max(0, _xp);
         internal static int XpToNext => XpBaseCfg.Value * Level;
         internal static int TotalDamageBonus => (Level - 1) * DamagePerLevelCfg.Value;
-
-        private static float _nextLoadAttempt;
-        private static bool _loadWarned;
 
         private void TryLoadProgress()
         {
@@ -159,6 +144,7 @@ namespace VoidWroughtRPG
                 _level = playthrough.GlobalParameters.TryGetValue(LevelParam, out var lv) ? lv.Value : 1;
                 if (_level < 1)
                     _level = 1;
+                RefreshHudText();
             }
             catch (Exception e)
             {
@@ -192,10 +178,21 @@ namespace VoidWroughtRPG
             }
         }
 
+        // ---------------- Kill / banner events ----------------
+
         internal static void ShowToast(string text, float seconds = 2.5f)
         {
             _toast = text;
             _toastUntil = Time.unscaledTime + seconds;
+            try
+            {
+                if (Core.UI != null && Core.UI.HeroItemIndicator != null)
+                {
+                    Core.UI.HeroItemIndicator.Pop(text);
+                    return;
+                }
+            }
+            catch { }
         }
 
         internal static void OnEnemyKilled(Damageable damageable)
@@ -204,23 +201,57 @@ namespace VoidWroughtRPG
                 return;
 
             var sceneName = SceneManager.GetActiveScene().name;
-            var fsms = damageable.GetComponents<PlayMakerFSM>();
             var fsmName = damageable.stateMachine != null ? damageable.stateMachine.FsmName : "";
-            var allFsmNames = string.Join("+", System.Linq.Enumerable.Select(fsms, f => f.FsmName));
             var goName = damageable.gameObject.name;
             var parentName = damageable.transform.parent != null ? damageable.transform.parent.name : "";
             var rootName = damageable.transform.root.name;
 
             if (LogAllKillsCfg.Value)
-                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' allFSM='{allFsmNames}' go='{goName}' parent='{parentName}' root='{rootName}'");
+                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' go='{goName}' parent='{parentName}' root='{rootName}'");
 
-            var namesBlob = fsmName + "|" + allFsmNames + "|" + goName + "|" + parentName + "|" + rootName;
-            var isBoss = IsBossKill(sceneName, namesBlob);
-            var gained = XpPerKillCfg.Value + (isBoss ? BossXpBonusCfg.Value : 0);
-            GrantXp(gained, isBoss, fsmName, sceneName);
+            var namesBlob = fsmName + "|" + goName + "|" + parentName + "|" + rootName;
+            // Boss-named kills are excluded from regular XP; the boss banner
+            // event grants the full boss XP reward instead.
+            if (MatchesKeywords(sceneName + "|" + namesBlob))
+            {
+                Log?.LogInfo($"[Kill skipped - boss name match] '{namesBlob}'");
+                return;
+            }
+
+            GrantXp(XpPerKillCfg.Value, false, goName, sceneName);
         }
 
-        private static void GrantXp(int amount, bool isBoss, string fsmName, string sceneName)
+        internal static void OnImportantEvent(string category, string key)
+        {
+            var fullKey = category + "/" + key;
+            Log?.LogInfo($"[Event] {fullKey}");
+
+            if (!MatchesKeywords(fullKey))
+                return;
+
+            // Dedupe: boss banners can fire once per phase; ignore repeats <5s apart.
+            if (Time.unscaledTime - _lastBossXpTime < 5f)
+                return;
+            _lastBossXpTime = Time.unscaledTime;
+
+            GrantXp(XpPerKillCfg.Value + BossXpBonusCfg.Value, true, key, "banner");
+        }
+
+        private static bool MatchesKeywords(string text)
+        {
+            var keywords = BossKeywordsCfg.Value.Split(',');
+            foreach (var raw in keywords)
+            {
+                var kw = raw.Trim();
+                if (kw.Length == 0)
+                    continue;
+                if (text.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private static void GrantXp(int amount, bool isBoss, string label, string sceneName)
         {
             if (!ProgressLoaded || amount <= 0)
                 return;
@@ -236,10 +267,11 @@ namespace VoidWroughtRPG
             if (leveledUp)
                 _damageLogged = false; // re-log effective damage with new bonus
             SaveProgress();
+            RefreshHudText();
 
             if (isBoss)
             {
-                Log?.LogInfo($"[Boss kill] '{fsmName}' in '{sceneName}' — +{amount} XP");
+                Log?.LogInfo($"[Boss slain] '{label}' — +{amount} XP");
                 ShowToast($"BOSS SLAIN! +{amount} XP", 3f);
             }
             else if (leveledUp)
@@ -248,27 +280,133 @@ namespace VoidWroughtRPG
             }
         }
 
-        private static bool IsBossKill(string sceneName, string namesBlob)
+        // ---------------- Damage logging ----------------
+
+        private void TryLogDamageValues()
         {
-            var keywords = BossKeywordsCfg.Value.Split(',');
-            foreach (var raw in keywords)
+            if (_damageLogged || Time.unscaledTime < _nextDamageLogAttempt)
+                return;
+            _nextDamageLogAttempt = Time.unscaledTime + 1f;
+            try
             {
-                var kw = raw.Trim();
-                if (kw.Length == 0)
-                    continue;
-                var cmp = StringComparison.OrdinalIgnoreCase;
-                if (sceneName.IndexOf(kw, cmp) >= 0
-                    || namesBlob.IndexOf(kw, cmp) >= 0)
-                    return true;
+                if (Core.SaveLoad == null || !Core.SaveLoad.SaveDataCreated
+                    || Core.Player == null || Core.Player.Player == null || !Core.Player.Inventory.Initialized)
+                    return;
+
+                var hurtboxes = UnityEngine.Object.FindObjectsOfType<PlayerBasicAttackHurtbox>();
+                if (hurtboxes.Length == 0)
+                    return;
+
+                _damageLogged = true;
+                foreach (var h in hurtboxes)
+                {
+                    Log?.LogInfo($"[Damage] {h.gameObject.name}: base={h.damageAmount} charge={h.IsChargeAttack} " +
+                        $"effective={h.Damage} (incl. +{TotalDamageBonus} RPG bonus)");
+                }
             }
-            return false;
+            catch (Exception e)
+            {
+                if (!_damageLogWarned)
+                {
+                    _damageLogWarned = true;
+                    Log?.LogWarning($"Damage logging failed: {e.Message}");
+                }
+            }
+        }
+
+        // ---------------- Integrated HUD ----------------
+
+        private void UpdateHud()
+        {
+            if (!IntegratedHudCfg.Value)
+            {
+                if (_hudActive && _hud != null)
+                {
+                    _hud.SetActive(false);
+                    _hudActive = false;
+                }
+                return;
+            }
+
+            var shouldShow = ProgressLoaded;
+            if (shouldShow == _hudActive)
+                return;
+
+            if (shouldShow)
+            {
+                EnsureHud();
+                if (_hud != null)
+                {
+                    _hud.SetActive(true);
+                    _hudActive = true;
+                    RefreshHudText();
+                }
+            }
+            else if (_hud != null)
+            {
+                _hud.SetActive(false);
+                _hudActive = false;
+            }
+        }
+
+        private void EnsureHud()
+        {
+            if (_hud != null)
+                return;
+
+            try
+            {
+                var go = new GameObject("VoidWroughtRPG_HUD");
+                var canvas = go.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 3500;
+
+                var textGo = new GameObject("RPGText");
+                textGo.transform.SetParent(go.transform, false);
+                var tmp = textGo.AddComponent<TextMeshProUGUI>();
+
+                var donor = UnityEngine.Object.FindObjectsOfType<TextMeshProUGUI>()
+                    .FirstOrDefault(t => t.font != null && t.gameObject.activeInHierarchy);
+                if (donor != null)
+                {
+                    tmp.font = donor.font;
+                    if (donor.fontSharedMaterial != null)
+                        tmp.fontSharedMaterial = donor.fontSharedMaterial;
+                }
+
+                var rt = tmp.rectTransform;
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(0f, 0f);
+                rt.pivot = new Vector2(0f, 0f);
+                rt.anchoredPosition = new Vector2(24f, 24f);
+                rt.sizeDelta = new Vector2(700f, 48f);
+
+                tmp.fontSize = 26f;
+                tmp.color = new Color(1f, 0.85f, 0.4f);
+                tmp.raycastTarget = false;
+
+                _hud = go;
+                _hudText = tmp;
+            }
+            catch (Exception e)
+            {
+                Log?.LogWarning($"HUD creation failed: {e.Message}");
+            }
+        }
+
+        private static void RefreshHudText()
+        {
+            var instance = _instance;
+            if (instance?._hudText == null)
+                return;
+            instance._hudText.text = $"LV {Level}  |  DMG +{TotalDamageBonus}  |  XP {Xp}/{XpToNext}";
         }
     }
 
-    [HarmonyPatch(typeof(Damageable), "Kill")]
+    [HarmonyPatch(typeof(World.Damageable), "Kill")]
     internal static class DamageableKillPatch
     {
-        private static void Prefix(Damageable __instance)
+        private static void Prefix(World.Damageable __instance)
         {
             try
             {
@@ -277,6 +415,24 @@ namespace VoidWroughtRPG
             catch (Exception e)
             {
                 RPGScalingPlugin.Log?.LogError($"OnEnemyKilled failed: {e}");
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(PlayMakerActions.ShowImportantEventIndicator), "OnEnter")]
+    internal static class ImportantEventPatch
+    {
+        private static void Prefix(PlayMakerActions.ShowImportantEventIndicator __instance)
+        {
+            try
+            {
+                RPGScalingPlugin.OnImportantEvent(
+                    __instance.localizationCategory.Value,
+                    __instance.localizationKey.Value);
+            }
+            catch (Exception e)
+            {
+                RPGScalingPlugin.Log?.LogError($"OnImportantEvent failed: {e}");
             }
         }
     }

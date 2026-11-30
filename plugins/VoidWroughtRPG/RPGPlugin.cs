@@ -133,36 +133,40 @@ namespace VoidWroughtRPG
         internal static int XpToNext => XpBaseCfg.Value * Level;
         internal static int TotalDamageBonus => (Level - 1) * DamagePerLevelCfg.Value;
 
+        private static float _nextLoadAttempt;
+        private static bool _loadWarned;
+
         private void TryLoadProgress()
         {
-            if (_level >= 1)
+            if (_level >= 1 || Time.unscaledTime < _nextLoadAttempt)
                 return;
+            _nextLoadAttempt = Time.unscaledTime + 1f;
             try
             {
-                if (Core.SaveLoad != null && Core.SaveLoad.SaveDataCreated)
-                {
-                    _xp = GetParamValue(XpParam);
-                    _level = GetParamValue(LevelParam);
-                    if (_level < 1)
-                        _level = 1;
-                }
+                var saveData = Core.SaveLoad?.SaveData;
+                var playthrough = saveData?.GetLatestPlaythrough();
+                if (playthrough == null)
+                    return;
+
+                _xp = playthrough.GlobalParameters.TryGetValue(XpParam, out var xp) ? xp.Value : 0;
+                _level = playthrough.GlobalParameters.TryGetValue(LevelParam, out var lv) ? lv.Value : 1;
+                if (_level < 1)
+                    _level = 1;
             }
             catch (Exception e)
             {
-                Log?.LogWarning($"Could not load RPG progress: {e.Message}");
+                if (!_loadWarned)
+                {
+                    _loadWarned = true;
+                    Log?.LogWarning($"Could not load RPG progress: {e.Message}");
+                }
             }
-        }
-
-        private static int GetParamValue(string name)
-        {
-            var pt = Core.SaveLoad.SaveData.GetLatestPlaythrough();
-            return pt.GlobalParameters.TryGetValue(name, out var p) ? p.Value : 0;
         }
 
         private static void SetParamValue(string name, int value)
         {
-            var pt = Core.SaveLoad.SaveData.GetLatestPlaythrough();
-            pt.GlobalParameters[name] = new GlobalParameterRuntime(name, value, 0);
+            var playthrough = Core.SaveLoad.SaveData.GetLatestPlaythrough();
+            playthrough.GlobalParameters[name] = new GlobalParameterRuntime(name, value, 0);
         }
 
         private static void SaveProgress()

@@ -11,36 +11,47 @@ using World;
 
 namespace VoidWroughtRPG
 {
-    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.0.0")]
+    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.1.0")]
     public class RPGScalingPlugin : BaseUnityPlugin
     {
-        internal const string BossCountParam = "RPG Bosses Slain";
+        internal const string XpParam = "RPG XP";
+        internal const string LevelParam = "RPG Level";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<int> DamagePerBossCfg;
+        internal static ConfigEntry<int> XpPerKillCfg;
+        internal static ConfigEntry<int> BossXpBonusCfg;
+        internal static ConfigEntry<int> DamagePerLevelCfg;
+        internal static ConfigEntry<int> XpBaseCfg;
         internal static ConfigEntry<bool> LogAllKillsCfg;
         internal static ConfigEntry<string> BossKeywordsCfg;
 
-        private static int _bossesSlain = -1; // -1 = not loaded yet
+        private static int _xp = -1;      // -1 = not loaded yet
+        private static int _level = -1;
         private static bool _overlayVisible;
-        private static Rect _window = new Rect(30, 140, 260, 90);
+        private static Rect _window = new Rect(30, 140, 280, 120);
         private static string _toast = "";
         private static float _toastUntil;
 
         private void Awake()
         {
             Log = Logger;
-            DamagePerBossCfg = Config.Bind("RPG", "DamagePerBoss", 3,
-                "Flat damage bonus granted per boss slain.");
+            XpPerKillCfg = Config.Bind("RPG", "XpPerKill", 10,
+                "XP granted per enemy kill.");
+            BossXpBonusCfg = Config.Bind("RPG", "BossXpBonus", 100,
+                "Bonus XP granted when a kill matches a boss keyword.");
+            DamagePerLevelCfg = Config.Bind("RPG", "DamagePerLevel", 2,
+                "Flat damage bonus per level.");
+            XpBaseCfg = Config.Bind("RPG", "XpBase", 100,
+                "Base XP cost; level N -> N+1 costs XpBase * N.");
             LogAllKillsCfg = Config.Bind("RPG", "LogAllKills", true,
                 "Log scene/FSM/object name of every enemy kill (used to identify bosses).");
             BossKeywordsCfg = Config.Bind("RPG", "BossKeywords", "boss",
-                "Comma-separated keywords; a kill counts as a boss if the scene name, " +
+                "Comma-separated keywords; a kill grants BossXpBonus if the scene name, " +
                 "FSM name or object name contains any of them (case-insensitive).");
 
             new Harmony("dev.local.voidwrought.rpgscaling").PatchAll();
             DontDestroyOnLoad(gameObject);
-            Log.LogInfo($"RPG Scaling loaded. Damage per boss: {DamagePerBossCfg.Value}. Press F3 for status.");
+            Log.LogInfo($"RPG Scaling loaded. {XpPerKillCfg.Value} XP/kill, +{DamagePerLevelCfg.Value} dmg/level. Press F3 for status.");
         }
 
         private void Update()
@@ -48,12 +59,12 @@ namespace VoidWroughtRPG
             if (Input.GetKeyDown(KeyCode.F3))
                 _overlayVisible = !_overlayVisible;
 
-            TryLoadBossCount();
+            TryLoadProgress();
         }
 
         private void OnGUI()
         {
-            if (_overlayVisible && BossCountLoaded)
+            if (_overlayVisible && ProgressLoaded)
             {
                 _window = GUI.Window(0x525047, _window, DrawWindow, "RPG Scaling");
             }
@@ -72,46 +83,58 @@ namespace VoidWroughtRPG
 
         private static void DrawWindow(int id)
         {
-            GUILayout.Label($"Bosses slain: {BossesSlain}");
+            GUILayout.Label($"Level: {Level}");
+            GUILayout.Label($"XP: {Xp} / {XpToNext} (next level)");
             GUILayout.Label($"Damage bonus: +{TotalDamageBonus}");
-            if (GUILayout.Button("Reset boss count"))
+            if (GUILayout.Button("Reset progress"))
             {
-                SetBossesSlain(0);
-                Log?.LogInfo("Boss count reset to 0");
+                _xp = 0;
+                _level = 1;
+                SaveProgress();
+                Log?.LogInfo("RPG progress reset");
             }
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
         }
 
-        internal static bool BossCountLoaded => _bossesSlain >= 0;
-        internal static int BossesSlain => Math.Max(0, _bossesSlain);
-        internal static int TotalDamageBonus => BossesSlain * DamagePerBossCfg.Value;
+        internal static bool ProgressLoaded => _level >= 1;
+        internal static int Level => Math.Max(1, _level);
+        internal static int Xp => Math.Max(0, _xp);
+        internal static int XpToNext => XpBaseCfg.Value * Level;
+        internal static int TotalDamageBonus => (Level - 1) * DamagePerLevelCfg.Value;
 
-        private void TryLoadBossCount()
+        private void TryLoadProgress()
         {
-            if (_bossesSlain >= 0)
+            if (_level >= 1)
                 return;
             try
             {
                 if (Core.SaveLoad != null && Core.SaveLoad.SaveDataCreated)
-                    _bossesSlain = Core.SaveLoad.GetGlobalParameterValue(BossCountParam);
+                {
+                    _xp = Core.SaveLoad.GetGlobalParameterValue(XpParam);
+                    _level = Core.SaveLoad.GetGlobalParameterValue(LevelParam);
+                    if (_level < 1)
+                        _level = 1;
+                }
             }
             catch (Exception e)
             {
-                Log?.LogWarning($"Could not load boss count: {e.Message}");
+                Log?.LogWarning($"Could not load RPG progress: {e.Message}");
             }
         }
 
-        internal static void SetBossesSlain(int value)
+        private static void SaveProgress()
         {
-            _bossesSlain = value;
             try
             {
                 if (Core.SaveLoad != null && Core.SaveLoad.SaveDataCreated)
-                    Core.SaveLoad.SetGlobalParameterValue(BossCountParam, value);
+                {
+                    Core.SaveLoad.SetGlobalParameterValue(XpParam, Xp);
+                    Core.SaveLoad.SetGlobalParameterValue(LevelParam, Level);
+                }
             }
             catch (Exception e)
             {
-                Log?.LogWarning($"Could not save boss count: {e.Message}");
+                Log?.LogWarning($"Could not save RPG progress: {e.Message}");
             }
         }
 
@@ -123,21 +146,45 @@ namespace VoidWroughtRPG
 
         internal static void OnEnemyKilled(Damageable damageable)
         {
+            if (damageable.gameObject.layer != LayerMask.NameToLayer("Enemy Body"))
+                return;
+
             var sceneName = SceneManager.GetActiveScene().name;
             var fsmName = damageable.stateMachine != null ? damageable.stateMachine.FsmName : "";
             var goName = damageable.gameObject.name;
 
             if (LogAllKillsCfg.Value)
-                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' go='{goName}' layer={damageable.gameObject.layer}");
+                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' go='{goName}'");
 
-            if (!IsBossKill(sceneName, fsmName, goName))
+            var isBoss = IsBossKill(sceneName, fsmName, goName);
+            var gained = XpPerKillCfg.Value + (isBoss ? BossXpBonusCfg.Value : 0);
+            GrantXp(gained, isBoss, fsmName, sceneName);
+        }
+
+        private static void GrantXp(int amount, bool isBoss, string fsmName, string sceneName)
+        {
+            if (!ProgressLoaded || amount <= 0)
                 return;
 
-            var slain = BossesSlain + 1;
-            SetBossesSlain(slain);
-            var bonus = TotalDamageBonus;
-            Log?.LogInfo($"[Boss kill #{slain}] '{fsmName}' in '{sceneName}' — damage bonus now +{bonus}");
-            ShowToast($"BOSS SLAIN! Damage bonus +{bonus}", 3f);
+            _xp += amount;
+            var leveledUp = false;
+            while (_xp >= XpToNext)
+            {
+                _xp -= XpToNext;
+                _level++;
+                leveledUp = true;
+            }
+            SaveProgress();
+
+            if (isBoss)
+            {
+                Log?.LogInfo($"[Boss kill] '{fsmName}' in '{sceneName}' — +{amount} XP");
+                ShowToast($"BOSS SLAIN! +{amount} XP", 3f);
+            }
+            else if (leveledUp)
+            {
+                ShowToast($"LEVEL UP! Level {Level} (+{TotalDamageBonus} dmg)", 3f);
+            }
         }
 
         private static bool IsBossKill(string sceneName, string fsmName, string goName)

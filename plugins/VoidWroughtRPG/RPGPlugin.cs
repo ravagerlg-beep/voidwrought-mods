@@ -30,6 +30,8 @@ namespace VoidWroughtRPG
         private static int _xp = -1;      // -1 = not loaded yet
         private static int _level = -1;
         private static bool _damageLogged;
+        private static float _nextDamageLogAttempt;
+        private static bool _damageLogWarned;
         private static bool _overlayVisible;
         private static Rect _window = new Rect(30, 140, 280, 120);
         private static string _toast = "";
@@ -68,8 +70,9 @@ namespace VoidWroughtRPG
 
         private void TryLogDamageValues()
         {
-            if (_damageLogged)
+            if (_damageLogged || Time.unscaledTime < _nextDamageLogAttempt)
                 return;
+            _nextDamageLogAttempt = Time.unscaledTime + 1f;
             try
             {
                 if (Core.SaveLoad == null || !Core.SaveLoad.SaveDataCreated
@@ -89,7 +92,11 @@ namespace VoidWroughtRPG
             }
             catch (Exception e)
             {
-                Log?.LogWarning($"Damage logging failed: {e.Message}");
+                if (!_damageLogWarned)
+                {
+                    _damageLogWarned = true;
+                    Log?.LogWarning($"Damage logging failed: {e.Message}");
+                }
             }
         }
 
@@ -226,6 +233,8 @@ namespace VoidWroughtRPG
                 _level++;
                 leveledUp = true;
             }
+            if (leveledUp)
+                _damageLogged = false; // re-log effective damage with new bonus
             SaveProgress();
 
             if (isBoss)

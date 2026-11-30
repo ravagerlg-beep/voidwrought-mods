@@ -27,6 +27,7 @@ namespace VoidWroughtRPG
 
         private static int _xp = -1;      // -1 = not loaded yet
         private static int _level = -1;
+        private static bool _damageLogged;
         private static bool _overlayVisible;
         private static Rect _window = new Rect(30, 140, 280, 120);
         private static string _toast = "";
@@ -60,6 +61,33 @@ namespace VoidWroughtRPG
                 _overlayVisible = !_overlayVisible;
 
             TryLoadProgress();
+            TryLogDamageValues();
+        }
+
+        private void TryLogDamageValues()
+        {
+            if (_damageLogged)
+                return;
+            try
+            {
+                if (Core.Player == null || Core.Player.Player == null || !Core.Player.Inventory.Initialized)
+                    return;
+
+                var hurtboxes = UnityEngine.Object.FindObjectsOfType<PlayerBasicAttackHurtbox>();
+                if (hurtboxes.Length == 0)
+                    return;
+
+                _damageLogged = true;
+                foreach (var h in hurtboxes)
+                {
+                    Log?.LogInfo($"[Damage] {h.gameObject.name}: base={h.damageAmount} charge={h.IsChargeAttack} " +
+                        $"effective={h.Damage} (incl. +{TotalDamageBonus} RPG bonus)");
+                }
+            }
+            catch (Exception e)
+            {
+                Log?.LogWarning($"Damage logging failed: {e.Message}");
+            }
         }
 
         private void OnGUI()

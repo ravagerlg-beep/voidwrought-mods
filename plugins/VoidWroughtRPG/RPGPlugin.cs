@@ -3,9 +3,11 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.Mono;
+using HutongGames.PlayMaker;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Utility.SaveLoad;
 using VoidwroughtCore;
 using World;
 
@@ -70,7 +72,8 @@ namespace VoidWroughtRPG
                 return;
             try
             {
-                if (Core.Player == null || Core.Player.Player == null || !Core.Player.Inventory.Initialized)
+                if (Core.SaveLoad == null || !Core.SaveLoad.SaveDataCreated
+                    || Core.Player == null || Core.Player.Player == null || !Core.Player.Inventory.Initialized)
                     return;
 
                 var hurtboxes = UnityEngine.Object.FindObjectsOfType<PlayerBasicAttackHurtbox>();
@@ -138,8 +141,8 @@ namespace VoidWroughtRPG
             {
                 if (Core.SaveLoad != null && Core.SaveLoad.SaveDataCreated)
                 {
-                    _xp = Core.SaveLoad.GetGlobalParameterValue(XpParam);
-                    _level = Core.SaveLoad.GetGlobalParameterValue(LevelParam);
+                    _xp = GetParamValue(XpParam);
+                    _level = GetParamValue(LevelParam);
                     if (_level < 1)
                         _level = 1;
                 }
@@ -150,14 +153,26 @@ namespace VoidWroughtRPG
             }
         }
 
+        private static int GetParamValue(string name)
+        {
+            var pt = Core.SaveLoad.SaveData.GetLatestPlaythrough();
+            return pt.GlobalParameters.TryGetValue(name, out var p) ? p.Value : 0;
+        }
+
+        private static void SetParamValue(string name, int value)
+        {
+            var pt = Core.SaveLoad.SaveData.GetLatestPlaythrough();
+            pt.GlobalParameters[name] = new GlobalParameterRuntime(name, value, 0);
+        }
+
         private static void SaveProgress()
         {
             try
             {
                 if (Core.SaveLoad != null && Core.SaveLoad.SaveDataCreated)
                 {
-                    Core.SaveLoad.SetGlobalParameterValue(XpParam, Xp);
-                    Core.SaveLoad.SetGlobalParameterValue(LevelParam, Level);
+                    SetParamValue(XpParam, Xp);
+                    SetParamValue(LevelParam, Level);
                 }
             }
             catch (Exception e)
@@ -178,13 +193,18 @@ namespace VoidWroughtRPG
                 return;
 
             var sceneName = SceneManager.GetActiveScene().name;
+            var fsms = damageable.GetComponents<PlayMakerFSM>();
             var fsmName = damageable.stateMachine != null ? damageable.stateMachine.FsmName : "";
+            var allFsmNames = string.Join("+", System.Linq.Enumerable.Select(fsms, f => f.FsmName));
             var goName = damageable.gameObject.name;
+            var parentName = damageable.transform.parent != null ? damageable.transform.parent.name : "";
+            var rootName = damageable.transform.root.name;
 
             if (LogAllKillsCfg.Value)
-                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' go='{goName}'");
+                Log?.LogInfo($"[Kill] scene='{sceneName}' fsm='{fsmName}' allFSM='{allFsmNames}' go='{goName}' parent='{parentName}' root='{rootName}'");
 
-            var isBoss = IsBossKill(sceneName, fsmName, goName);
+            var namesBlob = fsmName + "|" + allFsmNames + "|" + goName + "|" + parentName + "|" + rootName;
+            var isBoss = IsBossKill(sceneName, namesBlob);
             var gained = XpPerKillCfg.Value + (isBoss ? BossXpBonusCfg.Value : 0);
             GrantXp(gained, isBoss, fsmName, sceneName);
         }
@@ -215,7 +235,7 @@ namespace VoidWroughtRPG
             }
         }
 
-        private static bool IsBossKill(string sceneName, string fsmName, string goName)
+        private static bool IsBossKill(string sceneName, string namesBlob)
         {
             var keywords = BossKeywordsCfg.Value.Split(',');
             foreach (var raw in keywords)
@@ -225,8 +245,7 @@ namespace VoidWroughtRPG
                     continue;
                 var cmp = StringComparison.OrdinalIgnoreCase;
                 if (sceneName.IndexOf(kw, cmp) >= 0
-                    || fsmName.IndexOf(kw, cmp) >= 0
-                    || goName.IndexOf(kw, cmp) >= 0)
+                    || namesBlob.IndexOf(kw, cmp) >= 0)
                     return true;
             }
             return false;

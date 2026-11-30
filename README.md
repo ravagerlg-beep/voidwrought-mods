@@ -11,6 +11,7 @@ Modding environment verified working. See `docs/SETUP.md` for install instructio
 | Mod | Description | Key |
 |-----|-------------|-----|
 | VoidWroughtSmokeTest | Smoke test plugin — proves BepInEx loads, draws an IMGUI overlay | `F1` toggles overlay |
+| VoidWroughtModMenu | In-game mod menu: god mode, noclip/free camera, heal, currency editor (+1000 per currency) | `F1` toggles menu |
 
 ## Requirements
 

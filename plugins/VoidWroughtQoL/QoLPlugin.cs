@@ -26,6 +26,9 @@ namespace VoidWroughtQoL
         private float _defaultFov = 60f;
         private bool _timescaleEnabled;
         private float _timescale = 1f;
+        private bool _cursorCaptured;
+        private bool _savedCursorVisible;
+        private CursorLockMode _savedCursorLock;
 
         private void Awake()
         {
@@ -40,6 +43,7 @@ namespace VoidWroughtQoL
             {
                 _panelVisible = !_panelVisible;
                 _log.LogInfo($"QoL panel: {(_panelVisible ? "shown" : "hidden")}");
+                if (_panelVisible) CaptureCursor(); else RestoreCursor();
             }
 
             if (_showFps)
@@ -69,7 +73,11 @@ namespace VoidWroughtQoL
             }
 
             if (_panelVisible && GameReady())
+            {
+                Cursor.visible = true;
+                Cursor.lockState = CursorLockMode.None;
                 _window = GUI.Window(0x516F6C, _window, DrawWindow, "VoidWrought QoL");
+            }
         }
 
         private static bool GameReady()
@@ -157,6 +165,28 @@ namespace VoidWroughtQoL
 
             GUILayout.EndVertical();
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
+        }
+
+        private void CaptureCursor()
+        {
+            if (!_cursorCaptured)
+            {
+                _savedCursorVisible = Cursor.visible;
+                _savedCursorLock = Cursor.lockState;
+                _cursorCaptured = true;
+            }
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+
+        private void RestoreCursor()
+        {
+            if (_cursorCaptured)
+            {
+                Cursor.visible = _savedCursorVisible;
+                Cursor.lockState = _savedCursorLock;
+                _cursorCaptured = false;
+            }
         }
 
         private Camera SafeCamera()

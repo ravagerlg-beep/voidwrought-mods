@@ -19,6 +19,9 @@ namespace VoidWroughtModMenu
         private bool _godMode;
         private bool _noclip;
         private string _status = "";
+        private bool _cursorCaptured;
+        private bool _savedCursorVisible;
+        private CursorLockMode _savedCursorLock;
 
         private void Awake()
         {
@@ -33,6 +36,7 @@ namespace VoidWroughtModMenu
             {
                 _visible = !_visible;
                 _log.LogInfo($"Mod menu: {(_visible ? "shown" : "hidden")}");
+                if (_visible) CaptureCursor(); else RestoreCursor();
             }
         }
 
@@ -41,6 +45,8 @@ namespace VoidWroughtModMenu
             if (!_visible || !GameReady())
                 return;
 
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
             _window = GUI.Window(0x56574D, _window, DrawWindow, "VoidWrought Mod Menu");
         }
 
@@ -65,6 +71,28 @@ namespace VoidWroughtModMenu
         {
             _status = msg;
             _log.LogInfo(msg);
+        }
+
+        private void CaptureCursor()
+        {
+            if (!_cursorCaptured)
+            {
+                _savedCursorVisible = Cursor.visible;
+                _savedCursorLock = Cursor.lockState;
+                _cursorCaptured = true;
+            }
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+
+        private void RestoreCursor()
+        {
+            if (_cursorCaptured)
+            {
+                Cursor.visible = _savedCursorVisible;
+                Cursor.lockState = _savedCursorLock;
+                _cursorCaptured = false;
+            }
         }
 
         private void DrawWindow(int id)

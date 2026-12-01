@@ -9,13 +9,14 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using Utility.SaveLoad;
 using VoidwroughtCore;
 using World;
 
 namespace VoidWroughtRPG
 {
-    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.2.0")]
+    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.3.0")]
     public class RPGScalingPlugin : BaseUnityPlugin
     {
         internal const string XpParam = "RPG XP";
@@ -47,6 +48,8 @@ namespace VoidWroughtRPG
 
         private GameObject _hud;
         private TextMeshProUGUI _hudText;
+        private Image _hudBarFill;
+        private float _hudBarShown;
         private bool _hudActive;
 
         private static RPGScalingPlugin _instance;
@@ -338,6 +341,14 @@ namespace VoidWroughtRPG
             }
 
             var shouldShow = ProgressLoaded;
+
+            if (_hudActive && _hudBarFill != null)
+            {
+                var target = Mathf.Clamp01((float)Xp / Mathf.Max(1, XpToNext));
+                _hudBarShown = Mathf.Lerp(_hudBarShown, target, Time.unscaledDeltaTime * 8f);
+                _hudBarFill.fillAmount = _hudBarShown;
+            }
+
             if (shouldShow == _hudActive)
                 return;
 
@@ -394,8 +405,37 @@ namespace VoidWroughtRPG
                 tmp.color = new Color(1f, 0.85f, 0.4f);
                 tmp.raycastTarget = false;
 
+                var barBgGo = new GameObject("XPBarBg");
+                barBgGo.transform.SetParent(go.transform, false);
+                var barBgRt = barBgGo.AddComponent<RectTransform>();
+                barBgRt.anchorMin = barBgRt.anchorMax = new Vector2(0f, 0f);
+                barBgRt.pivot = new Vector2(0f, 0f);
+                barBgRt.anchoredPosition = new Vector2(24f, 78f);
+                barBgRt.sizeDelta = new Vector2(320f, 12f);
+                var barBg = barBgGo.AddComponent<Image>();
+                barBg.color = new Color(0.08f, 0.08f, 0.1f, 0.85f);
+                barBg.raycastTarget = false;
+
+                var barFillGo = new GameObject("XPBarFill");
+                barFillGo.transform.SetParent(barBgGo.transform, false);
+                var barFillRt = barFillGo.AddComponent<RectTransform>();
+                barFillRt.anchorMin = Vector2.zero;
+                barFillRt.anchorMax = Vector2.one;
+                barFillRt.offsetMin = new Vector2(2f, 2f);
+                barFillRt.offsetMax = new Vector2(-2f, -2f);
+                var barFill = barFillGo.AddComponent<Image>();
+                barFill.color = new Color(1f, 0.85f, 0.3f);
+                barFill.type = Image.Type.Filled;
+                barFill.fillMethod = Image.FillMethod.Horizontal;
+                barFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                barFill.fillAmount = 0f;
+                barFill.raycastTarget = false;
+
                 _hud = go;
                 _hudText = tmp;
+                _hudBarFill = barFill;
+                _hudBarShown = Mathf.Clamp01((float)Xp / Mathf.Max(1, XpToNext));
+                barFill.fillAmount = _hudBarShown;
             }
             catch (Exception e)
             {

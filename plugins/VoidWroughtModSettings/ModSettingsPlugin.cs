@@ -76,6 +76,9 @@ namespace VoidWroughtModSettings
                 }
             }
 
+            if (_canvas != null && _canvas.gameObject.activeSelf != _visible)
+                _canvas.gameObject.SetActive(_visible);
+
             if (_visible)
             {
                 Cursor.visible = true;

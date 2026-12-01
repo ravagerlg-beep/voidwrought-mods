@@ -56,6 +56,9 @@ namespace VoidWroughtQoL
                 }
             }
 
+            if (_timescaleEnabled)
+                Time.timeScale = _timescale;
+
             if (_fovEnabled)
             {
                 var cam = SafeCamera();

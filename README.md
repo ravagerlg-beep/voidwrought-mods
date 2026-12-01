@@ -13,7 +13,8 @@ Modding environment verified working. See `docs/SETUP.md` for install instructio
 | VoidWroughtSmokeTest | Smoke test plugin — proves BepInEx loads, draws an IMGUI overlay | `F1` toggles overlay |
 | VoidWroughtModMenu | In-game mod menu: god mode, noclip/free camera, heal, currency editor (+1000 per currency) | `F1` toggles menu |
 | VoidWroughtQoL | Quality-of-life panel: FPS counter, VSync off, custom FOV, time scale, teleport to Shrine/Checkpoint | `F2` toggles panel |
-| VoidWroughtRPG | RPG scaling: XP per enemy kill, level-ups grant +damage. Boss keyword kills grant bonus XP. Persisted in save | `F3` toggles status |
+| VoidWroughtRPG | RPG scaling: XP per enemy kill, level-ups grant +damage. Boss banner grants bonus XP. Integrated HUD | `F3` toggles status |
+| VoidWroughtImpactFrames | Hit-stop "impact frames": brief slow-down every time you damage an enemy | config only |
 
 ## Requirements
 

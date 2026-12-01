@@ -6,12 +6,11 @@ using BepInEx.Logging;
 using BepInEx.Unity.Mono;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace VoidWroughtModSettings
 {
-    [BepInPlugin("dev.local.voidwrought.modsettings", "VoidWrought Mod Settings", "1.0.0")]
+    [BepInPlugin("dev.local.voidwrought.modsettings", "VoidWrought Mod Settings", "1.1.0")]
     public class ModSettingsPlugin : BaseUnityPlugin
     {
         private const string QolGuid = "dev.local.voidwrought.qol";
@@ -26,13 +25,32 @@ namespace VoidWroughtModSettings
         private bool _built;
 
         private Canvas _canvas;
-        private RectTransform _panel;
         private TextMeshProUGUI _rpgLabel;
-        private readonly List<Action> _refreshers = new List<Action>();
 
         private object _qol;
         private Type _impactType;
         private Type _rpgType;
+
+        private readonly List<Clickable> _clickables = new List<Clickable>();
+        private readonly List<SliderCtl> _sliders = new List<SliderCtl>();
+        private SliderCtl _dragging;
+
+        private class Clickable
+        {
+            public RectTransform Rt;
+            public Action OnClick;
+        }
+
+        private class SliderCtl
+        {
+            public RectTransform Rt;
+            public float Min, Max;
+            public Func<float> Get;
+            public Action<float> Set;
+            public Func<float, string> Fmt;
+            public TextMeshProUGUI ValText;
+            public Slider Visual;
+        }
 
         private void Awake()
         {
@@ -49,7 +67,6 @@ namespace VoidWroughtModSettings
                 _log.LogInfo($"Mod settings panel: {(_visible ? "shown" : "hidden")}");
                 if (_visible)
                 {
-                    EnsureEventSystem();
                     EnsurePanel();
                     CaptureCursor();
                 }
@@ -63,10 +80,79 @@ namespace VoidWroughtModSettings
             {
                 Cursor.visible = true;
                 Cursor.lockState = CursorLockMode.None;
+                HandleMouse();
+                if (_rpgLabel != null)
+                    RefreshRpgLabel();
+            }
+            else if (_dragging != null)
+            {
+                _dragging = null;
+            }
+        }
+
+        // ---------------- Manual mouse handling ----------------
+
+        private static Rect ScreenRect(RectTransform rt)
+        {
+            var c = new Vector3[4];
+            rt.GetWorldCorners(c);
+            float x0 = Mathf.Min(c[0].x, c[2].x);
+            float x1 = Mathf.Max(c[0].x, c[2].x);
+            float y0 = Mathf.Min(c[0].y, c[2].y);
+            float y1 = Mathf.Max(c[0].y, c[2].y);
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        private void HandleMouse()
+        {
+            var mp = Input.mousePosition;
+
+            if (_dragging != null)
+            {
+                if (Input.GetMouseButtonUp(0))
+                {
+                    _dragging = null;
+                    return;
+                }
+                var r = ScreenRect(_dragging.Rt);
+                float t = Mathf.InverseLerp(r.xMin, r.xMax, mp.x);
+                ApplySlider(_dragging, Mathf.Lerp(_dragging.Min, _dragging.Max, t));
+                return;
             }
 
-            if (_visible && _rpgLabel != null)
-                RefreshRpgLabel();
+            if (!Input.GetMouseButtonDown(0))
+                return;
+
+            foreach (var s in _sliders)
+            {
+                if (ScreenRect(s.Rt).Contains(mp))
+                {
+                    _dragging = s;
+                    var r = ScreenRect(s.Rt);
+                    float t = Mathf.InverseLerp(r.xMin, r.xMax, mp.x);
+                    ApplySlider(s, Mathf.Lerp(s.Min, s.Max, t));
+                    return;
+                }
+            }
+
+            for (int i = _clickables.Count - 1; i >= 0; i--)
+            {
+                if (ScreenRect(_clickables[i].Rt).Contains(mp))
+                {
+                    _clickables[i].OnClick?.Invoke();
+                    return;
+                }
+            }
+        }
+
+        private static void ApplySlider(SliderCtl s, float v)
+        {
+            v = Mathf.Clamp(v, s.Min, s.Max);
+            s.Set(v);
+            if (s.Visual != null)
+                s.Visual.SetValueWithoutNotify(v);
+            if (s.ValText != null)
+                s.ValText.text = s.Fmt(v);
         }
 
         private void CaptureCursor()
@@ -87,15 +173,6 @@ namespace VoidWroughtModSettings
                 Cursor.lockState = _savedCursorLock;
                 _cursorCaptured = false;
             }
-        }
-
-        private void EnsureEventSystem()
-        {
-            if (EventSystem.current != null)
-                return;
-            var go = new GameObject("ModSettings_EventSystem");
-            go.AddComponent<EventSystem>();
-            go.AddComponent<StandaloneInputModule>();
         }
 
         private static Type FindPluginType(string guid)
@@ -159,18 +236,19 @@ namespace VoidWroughtModSettings
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 5000;
-            canvasGo.AddComponent<CanvasScaler>();
-            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
 
             var dim = MakeImage(canvasGo.transform, "Dim", new Color(0f, 0f, 0f, 0.6f));
             Stretch(dim.rectTransform);
 
             var panelGo = new GameObject("Panel");
             panelGo.transform.SetParent(canvasGo.transform, false);
-            _panel = panelGo.AddComponent<RectTransform>();
-            _panel.anchorMin = _panel.anchorMax = new Vector2(0.5f, 0.5f);
-            _panel.pivot = new Vector2(0.5f, 0.5f);
-            _panel.sizeDelta = new Vector2(720f, 640f);
+            var panelRt = panelGo.AddComponent<RectTransform>();
+            panelRt.anchorMin = panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRt.pivot = new Vector2(0.5f, 0.5f);
+            panelRt.sizeDelta = new Vector2(720f, 640f);
             var panelImg = panelGo.AddComponent<Image>();
             panelImg.color = new Color(0.05f, 0.05f, 0.08f, 0.95f);
 
@@ -188,7 +266,7 @@ namespace VoidWroughtModSettings
             closeRt.pivot = new Vector2(1f, 1f);
             closeRt.anchoredPosition = new Vector2(-10f, -10f);
             closeRt.sizeDelta = new Vector2(48f, 40f);
-            closeBtn.onClick.AddListener(() => { _visible = false; RestoreCursor(); });
+            _clickables.Add(new Clickable { Rt = closeRt, OnClick = () => { _visible = false; RestoreCursor(); } });
 
             float y = -70f;
             y = Section(panelGo.transform, "QUALITY OF LIFE", y, font);
@@ -206,7 +284,7 @@ namespace VoidWroughtModSettings
             RefreshRpgLabel();
 
             if (!_visible)
-                _canvas.gameObject.SetActive(false);
+                canvasGo.SetActive(false);
         }
 
         private float Section(Transform parent, string text, float y, TMP_FontAsset font)
@@ -290,19 +368,10 @@ namespace VoidWroughtModSettings
 
             var btn = MakeButton(parent, get() ? "ON" : "OFF", 22,
                 get() ? new Color(0.2f, 0.7f, 0.3f) : new Color(0.6f, 0.2f, 0.2f));
-            Place((RectTransform)btn.transform, 560f, y, 110f, 34f);
-            btn.onClick.AddListener(() =>
-            {
-                var nv = !get();
-                set(nv);
-                var tmp = btn.GetComponentInChildren<TextMeshProUGUI>();
-                if (tmp != null)
-                {
-                    tmp.text = nv ? "ON" : "OFF";
-                    tmp.color = nv ? new Color(0.2f, 0.7f, 0.3f) : new Color(0.6f, 0.2f, 0.2f);
-                }
-            });
-            _refreshers.Add(() =>
+            var btnRt = (RectTransform)btn.transform;
+            Place(btnRt, 560f, y, 110f, 34f);
+
+            void Refresh()
             {
                 var v = get();
                 var tmp = btn.GetComponentInChildren<TextMeshProUGUI>();
@@ -311,7 +380,14 @@ namespace VoidWroughtModSettings
                     tmp.text = v ? "ON" : "OFF";
                     tmp.color = v ? new Color(0.2f, 0.7f, 0.3f) : new Color(0.6f, 0.2f, 0.2f);
                 }
+            }
+
+            _clickables.Add(new Clickable
+            {
+                Rt = btnRt,
+                OnClick = () => { set(!get()); Refresh(); }
             });
+            Refresh();
             return y - 44f;
         }
 
@@ -323,22 +399,24 @@ namespace VoidWroughtModSettings
             if (font != null) lt.font = font;
 
             var slider = MakeSlider(parent, min, max, get());
-            Place((RectTransform)slider.transform, 320f, y + 4f, 320f, 26f);
+            var sliderRt = (RectTransform)slider.transform;
+            Place(sliderRt, 320f, y + 4f, 320f, 26f);
             var valText = MakeText(parent, fmt(get()), 20, new Color(0.8f, 0.8f, 0.8f), TextAlignmentOptions.Right);
             Place(valText.rectTransform, 650f, y, 60f, 34f);
             if (font != null) valText.font = font;
 
-            slider.onValueChanged.AddListener(v =>
+            _sliders.Add(new SliderCtl
             {
-                set(v);
-                valText.text = fmt(v);
+                Rt = sliderRt,
+                Min = min,
+                Max = max,
+                Get = get,
+                Set = set,
+                Fmt = fmt,
+                ValText = valText,
+                Visual = slider
             });
-            _refreshers.Add(() =>
-            {
-                var v = get();
-                slider.SetValueWithoutNotify(v);
-                valText.text = fmt(v);
-            });
+            ApplySlider(_sliders[_sliders.Count - 1], get());
             return y - 44f;
         }
 
@@ -410,20 +488,23 @@ namespace VoidWroughtModSettings
             return tmp;
         }
 
-        private Button MakeButton(Transform parent, string label, float fontSize, Color bg)
+        private static Button MakeButton(Transform parent, string label, float fontSize, Color bg)
         {
             var go = new GameObject("Button");
             go.transform.SetParent(parent, false);
             var img = go.AddComponent<Image>();
             img.color = bg;
             var btn = go.AddComponent<Button>();
-            var colors = btn.colors;
-            colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f);
-            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
-            btn.colors = colors;
 
-            var t = MakeText(go.transform, label, fontSize, Color.white, TextAlignmentOptions.Center);
-            Stretch(t.rectTransform);
+            var t = new GameObject("Label");
+            t.transform.SetParent(go.transform, false);
+            var tmp = t.AddComponent<TextMeshProUGUI>();
+            tmp.text = label;
+            tmp.fontSize = fontSize;
+            tmp.color = Color.white;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.raycastTarget = false;
+            Stretch(tmp.rectTransform);
             return btn;
         }
 

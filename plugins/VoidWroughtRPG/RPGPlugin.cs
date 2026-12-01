@@ -521,14 +521,14 @@ namespace VoidWroughtRPG
                         child.gameObject.SetActive(false);
                 }
 
-                // Reposition next to the level text (bottom-left), above the old custom bar spot
+                // Reposition beside the level text (bottom-left), vertically centered on it
                 var rt = clone.GetComponent<RectTransform>();
                 if (rt != null)
                 {
                     rt.anchorMin = new Vector2(0f, 0f);
                     rt.anchorMax = new Vector2(0f, 0f);
-                    rt.pivot = new Vector2(0f, 0f);
-                    rt.anchoredPosition = new Vector2(24f, 76f);
+                    rt.pivot = new Vector2(0f, 0.5f);
+                    rt.anchoredPosition = new Vector2(160f, 48f);
                 }
 
                 // Green XP bar: bright fill, darker trail

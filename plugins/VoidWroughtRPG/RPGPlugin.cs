@@ -416,7 +416,7 @@ namespace VoidWroughtRPG
                 rt.sizeDelta = new Vector2(700f, 48f);
 
                 tmp.fontSize = 26f;
-                tmp.color = new Color(1f, 0.85f, 0.4f);
+                tmp.color = Color.white;
                 tmp.raycastTarget = false;
 
                 var barBgGo = new GameObject("XPBarBg");
@@ -463,7 +463,7 @@ namespace VoidWroughtRPG
             var instance = _instance;
             if (instance?._hudText == null)
                 return;
-            instance._hudText.text = $"LV {Level}  |  DMG +{TotalDamageBonus}  |  XP {Xp}/{XpToNext}";
+            instance._hudText.text = $"LV {Level}";
         }
 
         // ---------------- Native XP bar (cloned HealthBar) ----------------
@@ -521,10 +521,21 @@ namespace VoidWroughtRPG
                         child.gameObject.SetActive(false);
                 }
 
-                // Move the clone just above the health bar
+                // Reposition next to the level text (bottom-left), above the old custom bar spot
                 var rt = clone.GetComponent<RectTransform>();
                 if (rt != null)
-                    rt.anchoredPosition += new Vector2(0f, 90f);
+                {
+                    rt.anchorMin = new Vector2(0f, 0f);
+                    rt.anchorMax = new Vector2(0f, 0f);
+                    rt.pivot = new Vector2(0f, 0f);
+                    rt.anchoredPosition = new Vector2(24f, 76f);
+                }
+
+                // Green XP bar: bright fill, darker trail
+                var green = new Color(0.25f, 0.95f, 0.35f);
+                var greenDim = new Color(0.12f, 0.6f, 0.2f);
+                if (fill != null) fill.color = green;
+                if (trail != null) trail.color = greenDim;
 
                 _xpBarClone = clone;
                 _xpFill = fill;

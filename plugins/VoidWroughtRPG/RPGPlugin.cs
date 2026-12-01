@@ -29,6 +29,7 @@ namespace VoidWroughtRPG
         internal static ConfigEntry<bool> LogAllKillsCfg;
         internal static ConfigEntry<string> BossKeywordsCfg;
         internal static ConfigEntry<bool> IntegratedHudCfg;
+        internal static ConfigEntry<float> XpMultiplierCfg;
 
         private static int _xp = -1;      // -1 = not loaded yet
         private static int _level = -1;
@@ -69,6 +70,8 @@ namespace VoidWroughtRPG
                 "localization keys (case-insensitive).");
             IntegratedHudCfg = Config.Bind("RPG", "IntegratedHud", true,
                 "Show level/XP/damage bonus using the game's own font and canvas style.");
+            XpMultiplierCfg = Config.Bind("RPG", "XpMultiplier", 1.0f,
+                "Multiplier applied to all XP gains (kills and boss bonus).");
 
             new Harmony("dev.local.voidwrought.rpgscaling").PatchAll();
             DontDestroyOnLoad(gameObject);
@@ -110,14 +113,17 @@ namespace VoidWroughtRPG
             GUILayout.Label($"XP: {Xp} / {XpToNext} (next level)");
             GUILayout.Label($"Damage bonus: +{TotalDamageBonus}");
             if (GUILayout.Button("Reset progress"))
-            {
-                _xp = 0;
-                _level = 1;
-                SaveProgress();
-                RefreshHudText();
-                Log?.LogInfo("RPG progress reset");
-            }
+                ResetProgress();
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
+        }
+
+        internal static void ResetProgress()
+        {
+            _xp = 0;
+            _level = 1;
+            SaveProgress();
+            RefreshHudText();
+            Log?.LogInfo("RPG progress reset");
         }
 
         // ---------------- Progress ----------------
@@ -255,6 +261,9 @@ namespace VoidWroughtRPG
         {
             if (!ProgressLoaded || amount <= 0)
                 return;
+
+            var mult = XpMultiplierCfg != null ? XpMultiplierCfg.Value : 1f;
+            amount = Mathf.Max(1, Mathf.RoundToInt(amount * mult));
 
             _xp += amount;
             var leveledUp = false;

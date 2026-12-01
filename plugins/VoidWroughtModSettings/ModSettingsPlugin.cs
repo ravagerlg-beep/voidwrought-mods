@@ -251,7 +251,7 @@ namespace VoidWroughtModSettings
             var panelRt = panelGo.AddComponent<RectTransform>();
             panelRt.anchorMin = panelRt.anchorMax = new Vector2(0.5f, 0.5f);
             panelRt.pivot = new Vector2(0.5f, 0.5f);
-            panelRt.sizeDelta = new Vector2(720f, 640f);
+            panelRt.sizeDelta = new Vector2(720f, 1020f);
             var panelImg = panelGo.AddComponent<Image>();
             panelImg.color = new Color(0.05f, 0.05f, 0.08f, 0.95f);
 
@@ -277,11 +277,12 @@ namespace VoidWroughtModSettings
             y = Section(panelGo.transform, "IMPACT FRAMES", y, font);
             y = ImpactRows(panelGo.transform, y, font);
             y = Section(panelGo.transform, "RPG SCALING", y, font);
+            y = RpgRows(panelGo.transform, y, font);
             _rpgLabel = MakeText(panelGo.transform, "", 24, new Color(0.7f, 0.9f, 1f), TextAlignmentOptions.Left);
             var rpgRt = _rpgLabel.rectTransform;
             rpgRt.anchorMin = rpgRt.anchorMax = new Vector2(0f, 1f);
             rpgRt.pivot = new Vector2(0f, 1f);
-            rpgRt.anchoredPosition = new Vector2(30f, y - 10f);
+            rpgRt.anchoredPosition = new Vector2(30f, y - 6f);
             rpgRt.sizeDelta = new Vector2(660f, 60f);
             if (font != null) _rpgLabel.font = font;
             RefreshRpgLabel();
@@ -421,6 +422,60 @@ namespace VoidWroughtModSettings
             });
             ApplySlider(_sliders[_sliders.Count - 1], get());
             return y - 44f;
+        }
+
+        private float RpgRows(Transform parent, float y, TMP_FontAsset font)
+        {
+            if (_rpgType == null)
+            {
+                var t = MakeText(parent, "(VoidWroughtRPG not installed)", 20, Color.gray, TextAlignmentOptions.Left);
+                Place(t.rectTransform, 30f, y, 660f, 30f);
+                return y - 40f;
+            }
+
+            object Cfg(string n) => _rpgType.GetField(n, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+            T CfgVal<T>(string n)
+            {
+                var cfg = Cfg(n);
+                if (cfg == null) return default;
+                var prop = cfg.GetType().GetProperty("Value");
+                return prop != null ? (T)prop.GetValue(cfg) : default;
+            }
+            void CfgSet<T>(string n, T v)
+            {
+                var cfg = Cfg(n);
+                cfg?.GetType().GetProperty("Value")?.SetValue(cfg, v);
+            }
+
+            y = SliderRow(parent, "Damage per level", 0f, 20f, y, font,
+                () => CfgVal<int>("DamagePerLevelCfg"), v => CfgSet("DamagePerLevelCfg", (int)v), v => ((int)v).ToString());
+            y = SliderRow(parent, "XP per kill", 0f, 100f, y, font,
+                () => CfgVal<int>("XpPerKillCfg"), v => CfgSet("XpPerKillCfg", (int)v), v => ((int)v).ToString());
+            y = SliderRow(parent, "Boss XP bonus", 0f, 500f, y, font,
+                () => CfgVal<int>("BossXpBonusCfg"), v => CfgSet("BossXpBonusCfg", (int)v), v => ((int)v).ToString());
+            y = SliderRow(parent, "XP base (cost)", 25f, 500f, y, font,
+                () => CfgVal<int>("XpBaseCfg"), v => CfgSet("XpBaseCfg", (int)v), v => ((int)v).ToString());
+            y = SliderRow(parent, "XP multiplier", 0.1f, 5f, y, font,
+                () => CfgVal<float>("XpMultiplierCfg"), v => CfgSet("XpMultiplierCfg", v), v => "x" + v.ToString("0.00"));
+
+            var resetBtn = MakeButton(parent, "RESET RPG PROGRESS", 20, new Color(0.55f, 0.15f, 0.15f));
+            var resetRt = (RectTransform)resetBtn.transform;
+            Place(resetRt, 320f, y, 350f, 38f);
+            _clickables.Add(new Clickable
+            {
+                Rt = resetRt,
+                OnClick = () =>
+                {
+                    try
+                    {
+                        _rpgType.GetMethod("ResetProgress",
+                            BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Public)
+                            ?.Invoke(null, null);
+                    }
+                    catch { }
+                }
+            });
+            return y - 50f;
         }
 
         private void RefreshRpgLabel()

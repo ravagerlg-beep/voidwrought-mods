@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -16,7 +17,7 @@ using World;
 
 namespace VoidWroughtRPG
 {
-    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.3.0")]
+    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.4.0")]
     public class RPGScalingPlugin : BaseUnityPlugin
     {
         internal const string XpParam = "RPG XP";
@@ -49,8 +50,15 @@ namespace VoidWroughtRPG
         private GameObject _hud;
         private TextMeshProUGUI _hudText;
         private Image _hudBarFill;
+        private GameObject _hudBarBg;
         private float _hudBarShown;
         private bool _hudActive;
+
+        private GameObject _xpBarClone;
+        private SlicedFilledImage _xpFill;
+        private SlicedFilledImage _xpTrail;
+        private float _xpTrailShown;
+        private bool _xpBarCloneFailed;
 
         private static RPGScalingPlugin _instance;
 
@@ -349,6 +357,12 @@ namespace VoidWroughtRPG
                 _hudBarFill.fillAmount = _hudBarShown;
             }
 
+            if (_hudActive && ProgressLoaded)
+            {
+                EnsureXpBar();
+                UpdateXpBar();
+            }
+
             if (shouldShow == _hudActive)
                 return;
 
@@ -434,6 +448,7 @@ namespace VoidWroughtRPG
                 _hud = go;
                 _hudText = tmp;
                 _hudBarFill = barFill;
+                _hudBarBg = barBgGo;
                 _hudBarShown = Mathf.Clamp01((float)Xp / Mathf.Max(1, XpToNext));
                 barFill.fillAmount = _hudBarShown;
             }
@@ -449,6 +464,94 @@ namespace VoidWroughtRPG
             if (instance?._hudText == null)
                 return;
             instance._hudText.text = $"LV {Level}  |  DMG +{TotalDamageBonus}  |  XP {Xp}/{XpToNext}";
+        }
+
+        // ---------------- Native XP bar (cloned HealthBar) ----------------
+
+        private void EnsureXpBar()
+        {
+            if (_xpBarClone != null || _xpBarCloneFailed)
+                return;
+
+            try
+            {
+                var src = UnityEngine.Object.FindObjectsOfType<UI.HUD.HealthBar>()
+                    .FirstOrDefault(h => h.gameObject.scene.IsValid());
+                if (src == null)
+                    return; // HUD not spawned yet, retry next frame
+
+                var clone = UnityEngine.Object.Instantiate(src.gameObject);
+                clone.name = "RPG_XPBar";
+                clone.transform.SetParent(src.transform.parent, false);
+
+                var hb = clone.GetComponent<UI.HUD.HealthBar>();
+                SlicedFilledImage fill = null, trail = null;
+                if (hb != null)
+                {
+                    var t = typeof(UI.HUD.HealthBar);
+                    fill = t.GetField("standardBar", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(hb) as SlicedFilledImage;
+                    trail = t.GetField("reduceBar", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(hb) as SlicedFilledImage;
+                    UnityEngine.Object.Destroy(hb);
+                }
+                if (fill == null)
+                {
+                    var fills = clone.GetComponentsInChildren<SlicedFilledImage>(true);
+                    if (fills.Length >= 2) { fill = fills[0]; trail = fills[1]; }
+                    else if (fills.Length == 1) fill = fills[0];
+                }
+                if (fill == null)
+                {
+                    UnityEngine.Object.Destroy(clone);
+                    _xpBarCloneFailed = true;
+                    Log?.LogWarning("XP bar clone: no SlicedFilledImage found, keeping custom bar");
+                    return;
+                }
+
+                // Hide health-specific children: slave HP pips (PlayMakerFSMs) and segment ticks
+                foreach (var child in clone.GetComponentsInChildren<Transform>(true))
+                {
+                    if (child == clone.transform)
+                        continue;
+                    if (child.GetComponentsInChildren<PlayMakerFSM>(true).Length > 0)
+                    {
+                        child.gameObject.SetActive(false);
+                        continue;
+                    }
+                    if (child.name.IndexOf("segment", StringComparison.OrdinalIgnoreCase) >= 0)
+                        child.gameObject.SetActive(false);
+                }
+
+                // Move the clone just above the health bar
+                var rt = clone.GetComponent<RectTransform>();
+                if (rt != null)
+                    rt.anchoredPosition += new Vector2(0f, 90f);
+
+                _xpBarClone = clone;
+                _xpFill = fill;
+                _xpTrail = trail;
+                _xpTrailShown = Mathf.Clamp01((float)Xp / Mathf.Max(1, XpToNext));
+                if (_hudBarBg != null)
+                    _hudBarBg.SetActive(false);
+                Log?.LogInfo("XP bar: cloned native HealthBar");
+            }
+            catch (Exception e)
+            {
+                _xpBarCloneFailed = true;
+                Log?.LogWarning($"XP bar clone failed: {e.Message}");
+            }
+        }
+
+        private void UpdateXpBar()
+        {
+            if (_xpFill == null)
+                return;
+            var ratio = Mathf.Clamp01((float)Xp / Mathf.Max(1, XpToNext));
+            _xpFill.fillAmount = ratio;
+            if (_xpTrail != null)
+            {
+                _xpTrailShown = Mathf.Lerp(_xpTrailShown, ratio, Time.unscaledDeltaTime * 3f);
+                _xpTrail.fillAmount = _xpTrailShown;
+            }
         }
     }
 

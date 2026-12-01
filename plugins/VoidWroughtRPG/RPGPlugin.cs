@@ -482,7 +482,9 @@ namespace VoidWroughtRPG
 
                 var clone = UnityEngine.Object.Instantiate(src.gameObject);
                 clone.name = "RPG_XPBar";
-                clone.transform.SetParent(src.transform.parent, false);
+                // Reparent into OUR canvas so it shares pixel coordinates with the LV text
+                // (the game HUD canvas has its own CanvasScaler/reference resolution)
+                clone.transform.SetParent(_hud.transform, false);
 
                 var hb = clone.GetComponent<UI.HUD.HealthBar>();
                 SlicedFilledImage fill = null, trail = null;

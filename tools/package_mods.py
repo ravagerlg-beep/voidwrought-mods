@@ -246,7 +246,7 @@ def build(mod):
         "version_number": mod["ver"],
         "description": mod["desc"],
         "website_url": WEBSITE,
-        "dependencies": ["BepInEx-BepInEx-5.4.23"],
+        "dependencies": [],
         "icon": "icon.png",
         "readme": "README.md",
         "has_update": True,

@@ -14,7 +14,7 @@ using World;
 
 namespace VoidWroughtBossBar
 {
-    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.3.0")]
+    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.3.1")]
     public class BossBarPlugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -113,7 +113,6 @@ namespace VoidWroughtBossBar
             (new[]{"archaeologist"}, "OSE THE ARCHAEOLOGIST"),
             (new[]{"weeper"}, "THE WEEPER"),
             (new[]{"herald"}, "THE HERALD"),
-            (new[]{"overseer"}, "THE OVERSEER"),
             (new[]{"eternalengine", "eternal engine", "comp_boss_engine", "aba_engine"}, "THE ETERNAL ENGINE"),
             (new[]{"thefont", "the font", "fontboss", "font boss", "font controller"}, "THE FONT"),
             (new[]{"thefirst", "the first", "first head"}, "THE FIRST"),

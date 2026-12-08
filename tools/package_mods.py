@@ -185,7 +185,7 @@ Missing mods show "(not installed)" in their section; the panel works standalone
     {
         "pkg": "BossBar",
         "dll": "VoidWroughtBossBar",
-        "ver": "1.3.0",
+        "ver": "1.3.1",
         "desc": "Boss health bar at the bottom-center of the screen for all main bosses, using the game's native bar sprites.",
         "color": (200, 50, 50),
         "letter": "B",
@@ -195,7 +195,7 @@ Shows a boss health bar at the bottom-center of the screen.
 
 ## Features
 
-- Tracks all 17 main bosses via a built-in name table — real boss names (The Council, The Astronomer, The First, etc.) shown through the game's native banner
+- Tracks all 16 main bosses via a built-in name table — real boss names (The Council, The Astronomer, The First, etc.) shown through the game's native banner
 - Multi-part bosses are aggregated into a single bar with a cumulative max-health pool
 - Bar appears on first damage and hides shortly after the boss dies
 - Uses the game's own health-bar sprites with a fill + trail animation

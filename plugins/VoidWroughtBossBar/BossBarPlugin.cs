@@ -14,7 +14,7 @@ using World;
 
 namespace VoidWroughtBossBar
 {
-    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.2.0")]
+    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.2.1")]
     public class BossBarPlugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -39,6 +39,8 @@ namespace VoidWroughtBossBar
 
         private readonly Dictionary<int, BossGroup> _groups = new Dictionary<int, BossGroup>();
         private readonly Dictionary<int, int> _maxHealth = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _rootMax = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _countedRoot = new Dictionary<int, int>();
 
         private GameObject _canvasGo;
         private Canvas _canvas;
@@ -207,8 +209,9 @@ namespace VoidWroughtBossBar
 
             foreach (var g in _groups.Values)
             {
+                var rootId = g.Root.GetInstanceID();
                 g.HealthSum = 0;
-                g.MaxSum = 0;
+                g.MaxSum = _rootMax.TryGetValue(rootId, out var rm) ? rm : 0;
                 foreach (var d in g.Members)
                 {
                     var id = d.GetInstanceID();
@@ -219,7 +222,16 @@ namespace VoidWroughtBossBar
                             _maxHealth[id] = hp;
                     }
                     g.HealthSum += hp;
-                    g.MaxSum += _maxHealth.TryGetValue(id, out var m) ? m : hp;
+
+                    // Count each member's max health toward the root exactly once,
+                    // so destroyed parts don't shrink the denominator
+                    if (!_countedRoot.TryGetValue(id, out var cr) || cr != rootId)
+                    {
+                        _countedRoot[id] = rootId;
+                        var mx = _maxHealth.TryGetValue(id, out var m) ? m : hp;
+                        _rootMax[rootId] = (_rootMax.TryGetValue(rootId, out var cur) ? cur : 0) + mx;
+                        g.MaxSum = _rootMax[rootId];
+                    }
                 }
             }
         }
@@ -242,14 +254,14 @@ namespace VoidWroughtBossBar
                 }
             }
 
-            // Only show bosses that were hit recently (or have no hit record but are damaged)
+            // Only show bosses that were hit recently — a damaged-but-untouched
+            // boss must not hold the bar open forever
             if (best != null)
             {
                 var rootId = best.Root.GetInstanceID();
                 _lastHit.TryGetValue(rootId, out var t);
-                var recentlyHit = t > 0 && Time.unscaledTime - t < 20f;
-                var damaged = best.HealthSum < best.MaxSum;
-                if (!recentlyHit && !damaged)
+                var recentlyHit = t > 0 && Time.unscaledTime - t < 30f;
+                if (!recentlyHit)
                     best = null;
             }
 

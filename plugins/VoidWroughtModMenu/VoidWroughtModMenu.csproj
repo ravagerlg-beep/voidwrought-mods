@@ -11,16 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="BepInEx.Core">
-      <HintPath>$(VoidwroughtDir)\BepInEx\core\BepInEx.Core.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="BepInEx.Unity.Common">
-      <HintPath>$(VoidwroughtDir)\BepInEx\core\BepInEx.Unity.Common.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="BepInEx.Unity.Mono">
-      <HintPath>$(VoidwroughtDir)\BepInEx\core\BepInEx.Unity.Mono.dll</HintPath>
+    <Reference Include="BepInEx">
+      <HintPath>$(VoidwroughtDir)\BepInEx\core\BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="0Harmony">

@@ -1,6 +1,5 @@
 using BepInEx;
 using BepInEx.Logging;
-using BepInEx.Unity.Mono;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 

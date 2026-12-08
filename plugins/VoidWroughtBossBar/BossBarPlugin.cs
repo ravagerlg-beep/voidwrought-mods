@@ -9,11 +9,12 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using VoidwroughtCore;
 using World;
 
 namespace VoidWroughtBossBar
 {
-    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.0.0")]
+    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.1.0")]
     public class BossBarPlugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -50,6 +51,7 @@ namespace VoidWroughtBossBar
         private bool _barBuilt;
         private bool _usingNative;
         private BossGroup _active;
+        private int _lastBannerRootId = -1;
         private float _hideAt = -1f;
         private float _nextScan;
 
@@ -58,7 +60,7 @@ namespace VoidWroughtBossBar
             _instance = this;
             Log = Logger;
             EnabledCfg = Config.Bind("BossBar", "Enabled", true, "Show a boss health bar at the bottom of the screen.");
-            BossKeywordsCfg = Config.Bind("BossBar", "BossKeywords", "boss",
+            BossKeywordsCfg = Config.Bind("BossBar", "BossKeywords", "boss,overseer",
                 "Comma-separated keywords matched against boss object names up the hierarchy.");
             BossColorCfg = Config.Bind("BossBar", "BossColor", "red",
                 "Fill color: red, darkred, purple, blue, green.");
@@ -209,6 +211,7 @@ namespace VoidWroughtBossBar
             _active = best;
             if (_active == null)
             {
+                _lastBannerRootId = -1;
                 if (_hideAt < 0f)
                     _hideAt = Time.unscaledTime + ShowDelayCfg.Value;
                 if (Time.unscaledTime >= _hideAt)
@@ -399,6 +402,13 @@ namespace VoidWroughtBossBar
             if (_barRoot == null)
                 return;
 
+            var rootId = _active.Root.GetInstanceID();
+            if (rootId != _lastBannerRootId)
+            {
+                _lastBannerRootId = rootId;
+                ShowBossBanner(_active.Name);
+            }
+
             var ratio = _active.MaxSum > 0
                 ? Mathf.Clamp01((float)_active.HealthSum / _active.MaxSum)
                 : 0f;
@@ -418,6 +428,47 @@ namespace VoidWroughtBossBar
             }
 
             SetBarVisible(true);
+        }
+
+        // ---------------- Boss name banner ----------------
+
+        private static string CleanBossName(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return "BOSS";
+            var s = System.Text.RegularExpressions.Regex.Replace(raw, @"_\d+$", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\(\d+\)\s*$", "");
+            var parts = s.Split(' ');
+            var kept = new List<string>();
+            foreach (var p in parts)
+            {
+                var w = p.Trim();
+                if (w.Length == 0)
+                    continue;
+                var lower = w.ToLowerInvariant();
+                if (lower == "enemy" || lower == "boss" || lower == "support" ||
+                    lower == "miniboss" || lower == "mini" || lower == "container")
+                    continue;
+                // drop ALL-CAPS region/area prefixes like SUR, OLD, COM, VOI, SHARED
+                bool allCaps = w.All(c => !char.IsLetter(c) || char.IsUpper(c));
+                if (allCaps && kept.Count == 0 && w.Length <= 6)
+                    continue;
+                kept.Add(w);
+            }
+            var name = string.Join(" ", kept).Trim();
+            if (name.Length == 0)
+                return "BOSS";
+            return name.ToUpperInvariant();
+        }
+
+        private static void ShowBossBanner(string rawName)
+        {
+            try
+            {
+                if (Core.UI != null && Core.UI.HeroItemIndicator != null)
+                    Core.UI.HeroItemIndicator.Pop(CleanBossName(rawName));
+            }
+            catch { }
         }
 
         // ---------------- Harmony: track boss hits ----------------

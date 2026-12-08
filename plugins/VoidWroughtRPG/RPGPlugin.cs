@@ -16,7 +16,7 @@ using World;
 
 namespace VoidWroughtRPG
 {
-    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.4.0")]
+    [BepInPlugin("dev.local.voidwrought.rpgscaling", "VoidWrought RPG Scaling", "1.4.1")]
     public class RPGScalingPlugin : BaseUnityPlugin
     {
         internal const string XpParam = "RPG XP";
@@ -75,7 +75,7 @@ namespace VoidWroughtRPG
                 "Base XP cost; level N -> N+1 costs XpBase * N.");
             LogAllKillsCfg = Config.Bind("RPG", "LogAllKills", true,
                 "Log scene/FSM/object name of every enemy kill (used to identify bosses).");
-            BossKeywordsCfg = Config.Bind("RPG", "BossKeywords", "boss",
+            BossKeywordsCfg = Config.Bind("RPG", "BossKeywords", "boss,overseer",
                 "Comma-separated keywords matched against enemy names AND boss banner " +
                 "localization keys (case-insensitive).");
             IntegratedHudCfg = Config.Bind("RPG", "IntegratedHud", true,

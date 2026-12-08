@@ -408,22 +408,23 @@ namespace VoidWroughtRPG
                 }
 
                 var rt = tmp.rectTransform;
-                rt.anchorMin = new Vector2(0f, 0f);
-                rt.anchorMax = new Vector2(0f, 0f);
-                rt.pivot = new Vector2(0f, 0f);
-                rt.anchoredPosition = new Vector2(24f, 24f);
-                rt.sizeDelta = new Vector2(700f, 48f);
+                rt.anchorMin = new Vector2(1f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(1f, 0f);
+                rt.anchoredPosition = new Vector2(-24f, 14f);
+                rt.sizeDelta = new Vector2(120f, 40f);
 
                 tmp.fontSize = 26f;
                 tmp.color = Color.white;
+                tmp.alignment = TextAlignmentOptions.Right;
                 tmp.raycastTarget = false;
 
                 var barBgGo = new GameObject("XPBarBg");
                 barBgGo.transform.SetParent(go.transform, false);
                 var barBgRt = barBgGo.AddComponent<RectTransform>();
-                barBgRt.anchorMin = barBgRt.anchorMax = new Vector2(0f, 0f);
-                barBgRt.pivot = new Vector2(0f, 0f);
-                barBgRt.anchoredPosition = new Vector2(24f, 78f);
+                barBgRt.anchorMin = barBgRt.anchorMax = new Vector2(1f, 0f);
+                barBgRt.pivot = new Vector2(1f, 0f);
+                barBgRt.anchoredPosition = new Vector2(-160f, 60f);
                 barBgRt.sizeDelta = new Vector2(320f, 12f);
                 var barBg = barBgGo.AddComponent<Image>();
                 barBg.color = new Color(0.08f, 0.08f, 0.1f, 0.85f);
@@ -522,14 +523,14 @@ namespace VoidWroughtRPG
                         child.gameObject.SetActive(false);
                 }
 
-                // Reposition beside the level text (bottom-left), vertically centered on it
+                // Reposition beside the level text (bottom-right), vertically centered on it
                 var rt = clone.GetComponent<RectTransform>();
                 if (rt != null)
                 {
-                    rt.anchorMin = new Vector2(0f, 0f);
-                    rt.anchorMax = new Vector2(0f, 0f);
-                    rt.pivot = new Vector2(0f, 0.5f);
-                    rt.anchoredPosition = new Vector2(160f, 48f);
+                    rt.anchorMin = new Vector2(1f, 0f);
+                    rt.anchorMax = new Vector2(1f, 0f);
+                    rt.pivot = new Vector2(1f, 0.5f);
+                    rt.anchoredPosition = new Vector2(-160f, 34f);
                 }
 
                 // Green XP bar: bright fill, darker trail

@@ -14,7 +14,7 @@ using World;
 
 namespace VoidWroughtBossBar
 {
-    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.2.1")]
+    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.3.0")]
     public class BossBarPlugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -62,8 +62,8 @@ namespace VoidWroughtBossBar
             _instance = this;
             Log = Logger;
             EnabledCfg = Config.Bind("BossBar", "Enabled", true, "Show a boss health bar at the bottom of the screen.");
-            BossKeywordsCfg = Config.Bind("BossBar", "BossKeywords", "boss,overseer",
-                "Comma-separated keywords matched against boss object names up the hierarchy.");
+            BossKeywordsCfg = Config.Bind("BossBar", "ExtraBossKeywords", "",
+                "Optional extra keywords (comma-separated) matched against boss object names. Leave empty to only track the built-in main-boss table.");
             BossColorCfg = Config.Bind("BossBar", "BossColor", "red",
                 "Fill color: red, darkred, purple, blue, green.");
             BarWidthCfg = Config.Bind("BossBar", "BarWidth", 620f, "Width of the boss bar in pixels.");
@@ -121,8 +121,11 @@ namespace VoidWroughtBossBar
 
         private static bool NameMatches(string text)
         {
-            var keywords = BossKeywordsCfg.Value.Split(',');
-            foreach (var raw in keywords)
+            // Only the built-in main-boss table is used by default — generic
+            // keywords like "boss" match encounter/zone containers and group
+            // every enemy in the area into one bar.
+            var keywords = BossKeywordsCfg.Value ?? "";
+            foreach (var raw in keywords.Split(','))
             {
                 var kw = raw.Trim();
                 if (kw.Length == 0)

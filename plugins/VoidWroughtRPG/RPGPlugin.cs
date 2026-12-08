@@ -296,7 +296,10 @@ namespace VoidWroughtRPG
                 Log?.LogInfo($"[Boss slain] '{label}' — +{amount} XP");
                 ShowToast($"BOSS SLAIN! +{amount} XP", 3f);
             }
-            // Level-up toast removed: the game already shows its own level-up message
+            else if (leveledUp)
+            {
+                ShowToast($"LEVEL UP! Level {Level} (+{TotalDamageBonus} dmg)", 3f);
+            }
         }
 
         // ---------------- Damage logging ----------------

@@ -14,7 +14,7 @@ using World;
 
 namespace VoidWroughtBossBar
 {
-    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.1.0")]
+    [BepInPlugin("dev.local.voidwrought.bossbar", "VoidWrought Boss Bar", "1.2.0")]
     public class BossBarPlugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -93,6 +93,30 @@ namespace VoidWroughtBossBar
 
         // ---------------- Boss detection ----------------
 
+        // Real boss names mapped from internal asset/object names found in the
+        // game's addressables bundles. Keys are matched case-insensitively
+        // against the boss root object name.
+        private static readonly (string[] Keys, string Name)[] BossTable =
+        {
+            (new[]{"council"}, "THE COUNCIL"),
+            (new[]{"alchemist"}, "THE ALCHEMIST"),
+            (new[]{"scholar", "lostscholar"}, "TIME-LOST SCHOLAR"),
+            (new[]{"myrmidon"}, "THE MYRMIDON"),
+            (new[]{"fermented"}, "THE FERMENTED"),
+            (new[]{"screamer", "uut"}, "UUT THE SCREAMER"),
+            (new[]{"skychild", "orcus"}, "THE SKYCHILD"),
+            (new[]{"astronomer"}, "THE ASTRONOMER"),
+            (new[]{"pustulant"}, "THE PUSTULANT PRINCE"),
+            (new[]{"indexer"}, "THE ABSOLUTE INDEXER"),
+            (new[]{"archaeologist"}, "OSE THE ARCHAEOLOGIST"),
+            (new[]{"weeper"}, "THE WEEPER"),
+            (new[]{"herald"}, "THE HERALD"),
+            (new[]{"overseer"}, "THE OVERSEER"),
+            (new[]{"eternalengine", "eternal engine", "comp_boss_engine", "aba_engine"}, "THE ETERNAL ENGINE"),
+            (new[]{"thefont", "the font", "fontboss", "font boss", "font controller"}, "THE FONT"),
+            (new[]{"thefirst", "the first", "first head"}, "THE FIRST"),
+        };
+
         private static bool NameMatches(string text)
         {
             var keywords = BossKeywordsCfg.Value.Split(',');
@@ -104,7 +128,28 @@ namespace VoidWroughtBossBar
                 if (text.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
             }
+            foreach (var (keys, _) in BossTable)
+            {
+                foreach (var k in keys)
+                {
+                    if (text.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+            }
             return false;
+        }
+
+        private static string ResolveBossName(string rawName)
+        {
+            foreach (var (keys, name) in BossTable)
+            {
+                foreach (var k in keys)
+                {
+                    if (rawName.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return name;
+                }
+            }
+            return CleanBossName(rawName);
         }
 
         private static Transform FindBossRoot(Damageable d)
@@ -406,7 +451,7 @@ namespace VoidWroughtBossBar
             if (rootId != _lastBannerRootId)
             {
                 _lastBannerRootId = rootId;
-                ShowBossBanner(_active.Name);
+                ShowBossBanner(ResolveBossName(_active.Name));
             }
 
             var ratio = _active.MaxSum > 0
@@ -461,12 +506,12 @@ namespace VoidWroughtBossBar
             return name.ToUpperInvariant();
         }
 
-        private static void ShowBossBanner(string rawName)
+        private static void ShowBossBanner(string displayName)
         {
             try
             {
                 if (Core.UI != null && Core.UI.HeroItemIndicator != null)
-                    Core.UI.HeroItemIndicator.Pop(CleanBossName(rawName));
+                    Core.UI.HeroItemIndicator.Pop(displayName);
             }
             catch { }
         }

@@ -43,8 +43,6 @@ namespace VoidWroughtRPG
 
         private static bool _overlayVisible;
         private static Rect _window = new Rect(30, 140, 280, 120);
-        private static string _toast = "";
-        private static float _toastUntil;
 
         private GameObject _hud;
         private TextMeshProUGUI _hudText;
@@ -106,17 +104,6 @@ namespace VoidWroughtRPG
             if (_overlayVisible && ProgressLoaded)
             {
                 _window = GUI.Window(0x525047, _window, DrawWindow, "RPG Scaling");
-            }
-
-            if (!string.IsNullOrEmpty(_toast) && Time.unscaledTime < _toastUntil)
-            {
-                var style = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 20,
-                    alignment = TextAnchor.UpperCenter,
-                    normal = { textColor = new Color(1f, 0.85f, 0.3f) }
-                };
-                GUI.Label(new Rect(0, 60, Screen.width, 30), _toast, style);
             }
         }
 
@@ -201,8 +188,6 @@ namespace VoidWroughtRPG
 
         internal static void ShowToast(string text, float seconds = 2.5f)
         {
-            _toast = text;
-            _toastUntil = Time.unscaledTime + seconds;
             try
             {
                 if (Core.UI != null && Core.UI.HeroItemIndicator != null)

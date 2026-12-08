@@ -42,7 +42,6 @@ namespace VoidWroughtBossBar
         private GameObject _canvasGo;
         private Canvas _canvas;
         private GameObject _barRoot;
-        private TextMeshProUGUI _nameText;
         private Image _fallbackFill;
         private Image _fallbackBg;
         private SlicedFilledImage _fill;
@@ -53,7 +52,6 @@ namespace VoidWroughtBossBar
         private BossGroup _active;
         private float _hideAt = -1f;
         private float _nextScan;
-        private string _shownName;
 
         private void Awake()
         {
@@ -274,18 +272,9 @@ namespace VoidWroughtBossBar
             rootRt.anchoredPosition = new Vector2(0f, 46f);
             rootRt.sizeDelta = new Vector2(width + 40f, 90f);
 
-            _nameText = new GameObject("BossName").AddComponent<TextMeshProUGUI>();
-            _nameText.transform.SetParent(_barRoot.transform, false);
-            var nameRt = _nameText.rectTransform;
-            nameRt.anchorMin = nameRt.anchorMax = new Vector2(0.5f, 1f);
-            nameRt.pivot = new Vector2(0.5f, 1f);
-            nameRt.anchoredPosition = new Vector2(0f, 0f);
-            nameRt.sizeDelta = new Vector2(width, 34f);
-            _nameText.fontSize = 26f;
-            _nameText.color = Color.white;
-            _nameText.alignment = TextAlignmentOptions.Center;
-            _nameText.raycastTarget = false;
-            if (font != null) _nameText.font = font;
+            // Boss name label intentionally omitted — internal object names are
+            // shown instead of real boss names, which looks bad. Name-matching
+            // logic is kept for future use once real boss names are mapped.
 
             TryBuildNativeBar(width, font);
             if (!_usingNative)
@@ -409,13 +398,6 @@ namespace VoidWroughtBossBar
             EnsureBar();
             if (_barRoot == null)
                 return;
-
-            if (_shownName != _active.Name)
-            {
-                _shownName = _active.Name;
-                if (_nameText != null)
-                    _nameText.text = _shownName;
-            }
 
             var ratio = _active.MaxSum > 0
                 ? Mathf.Clamp01((float)_active.HealthSum / _active.MaxSum)

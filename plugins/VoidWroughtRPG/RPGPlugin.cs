@@ -71,7 +71,7 @@ namespace VoidWroughtRPG
                 "Bonus XP granted when a boss is slain (banner event or boss-named kill).");
             DamagePerLevelCfg = Config.Bind("RPG", "DamagePerLevel", 2,
                 "Flat damage bonus per level.");
-            XpBaseCfg = Config.Bind("RPG", "XpBase", 100,
+            XpBaseCfg = Config.Bind("RPG", "XpBase", 200,
                 "Base XP cost; level N -> N+1 costs XpBase * N.");
             LogAllKillsCfg = Config.Bind("RPG", "LogAllKills", true,
                 "Log scene/FSM/object name of every enemy kill (used to identify bosses).");
@@ -293,10 +293,7 @@ namespace VoidWroughtRPG
                 Log?.LogInfo($"[Boss slain] '{label}' — +{amount} XP");
                 ShowToast($"BOSS SLAIN! +{amount} XP", 3f);
             }
-            else if (leveledUp)
-            {
-                ShowToast($"LEVEL UP! Level {Level} (+{TotalDamageBonus} dmg)", 3f);
-            }
+            // Level-up toast removed: the game already shows its own level-up message
         }
 
         // ---------------- Damage logging ----------------

@@ -85,7 +85,7 @@ Teleports reload the scene with a fade, like the native save-room teleport.
     {
         "pkg": "RPGScaling",
         "dll": "VoidWroughtRPG",
-        "ver": "1.4.0",
+        "ver": "1.4.2",
         "desc": "RPG-style progression: XP per kill, levels that grant damage, boss XP bonus, and a native XP bar in the HUD.",
         "color": (230, 190, 60),
         "letter": "R",
@@ -97,7 +97,8 @@ Adds RPG-style leveling to VoidWrought.
 
 - Every enemy kill grants **XP** (default 10)
 - Boss kills grant bonus XP when the boss banner event fires
-- Leveling up costs `XpBase * level` XP and grants **+DamagePerLevel** flat damage
+- Leveling up costs `XpBase * level` XP (default base 200) and grants **+DamagePerLevel** flat damage
+- `XpMultiplier` scales all XP gained
 - Progress (XP + level) is stored in the save file's global parameters — it persists between sessions and is per-playthrough
 
 ## HUD
@@ -184,8 +185,8 @@ Missing mods show "(not installed)" in their section; the panel works standalone
     {
         "pkg": "BossBar",
         "dll": "VoidWroughtBossBar",
-        "ver": "1.0.0",
-        "desc": "Boss health bar at the bottom-center of the screen with the boss name, using the game's native bar sprites.",
+        "ver": "1.3.0",
+        "desc": "Boss health bar at the bottom-center of the screen for all main bosses, using the game's native bar sprites.",
         "color": (200, 50, 50),
         "letter": "B",
         "readme": """# VoidWrought Boss Bar
@@ -194,17 +195,16 @@ Shows a boss health bar at the bottom-center of the screen.
 
 ## Features
 
-- Detects bosses by name keywords in the object hierarchy
-- Multi-part bosses (e.g. "Boss Container" with Skull parts) are aggregated into a single bar
-- Bar appears when the boss takes damage and hides shortly after it dies
+- Tracks all 17 main bosses via a built-in name table — real boss names (The Council, The Astronomer, The First, etc.) shown through the game's native banner
+- Multi-part bosses are aggregated into a single bar with a cumulative max-health pool
+- Bar appears on first damage and hides shortly after the boss dies
 - Uses the game's own health-bar sprites with a fill + trail animation
-- Boss name displayed above the bar
 
 ## Configuration
 
 `BepInEx/config/dev.local.voidwrought.bossbar.cfg`
 
-- `BossKeywords` — comma-separated name keywords (default "boss")
+- `ExtraBossKeywords` — optional comma-separated keywords for minibosses (empty by default = main bosses only)
 - `BossColor` — red, darkred, purple, blue or green
 - `BarWidth` — bar width in pixels (default 620)
 - `ShowDelay` — seconds the bar stays after combat ends (default 1.5)
